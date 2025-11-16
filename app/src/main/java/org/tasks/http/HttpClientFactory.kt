@@ -25,17 +25,22 @@ import org.tasks.BuildConfig
 import org.tasks.caldav.TasksCookieJar
 import org.tasks.data.entity.CaldavAccount
 import org.tasks.extensions.Context.cookiePersistor
+import org.tasks.preferences.Preferences
 import org.tasks.security.KeyStoreEncryption
 import org.tasks.sync.microsoft.MicrosoftService
 import org.tasks.sync.microsoft.MicrosoftTokenProvider
 import timber.log.Timber
+import java.security.KeyStore
 import javax.inject.Inject
 import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 
 class HttpClientFactory @Inject constructor(
     @ApplicationContext private val context: Context,
     private val encryption: KeyStoreEncryption,
     private val microsoftTokenProvider: MicrosoftTokenProvider,
+    private val preferences: Preferences,
 ) {
     suspend fun newClient(foreground: Boolean) = newClient(
         foreground = foreground,
@@ -67,14 +72,40 @@ class HttpClientFactory @Inject constructor(
             CustomCertManager(context)
         }
         customCertManager.appInForeground = foreground
+
+        val trustManager: X509TrustManager
+
+        if (preferences.trustUserCerts) {
+            // Create a system trust manager that includes user certificates
+            val systemTrustManager = withContext(Dispatchers.Default) {
+                val trustManagerFactory = TrustManagerFactory.getInstance(
+                    TrustManagerFactory.getDefaultAlgorithm()
+                )
+                trustManagerFactory.init(null as KeyStore?)
+                trustManagerFactory.trustManagers
+                    .filterIsInstance<X509TrustManager>()
+                    .firstOrNull()
+            }
+
+            // Combine system trust manager (with user certs) and custom cert manager
+            trustManager = if (systemTrustManager != null) {
+                CompositeTrustManager(listOf(systemTrustManager, customCertManager))
+            } else {
+                customCertManager
+            }
+        } else {
+            // Use only custom cert manager (default behavior)
+            trustManager = customCertManager
+        }
+
         val hostnameVerifier = customCertManager.hostnameVerifier(OkHostnameVerifier)
         val sslContext = SSLContext.getInstance("TLS")
-        sslContext.init(null, arrayOf(customCertManager), null)
+        sslContext.init(null, arrayOf(trustManager), null)
         val builder = OkHttpClient()
             .newBuilder()
             .followRedirects(false)
             .followSslRedirects(true)
-            .sslSocketFactory(sslContext.socketFactory, customCertManager)
+            .sslSocketFactory(sslContext.socketFactory, trustManager)
             .hostnameVerifier(hostnameVerifier)
             .addInterceptor(UserAgentInterceptor)
             .cookieJar(TasksCookieJar(persistor = context.cookiePersistor(cookieKey)))

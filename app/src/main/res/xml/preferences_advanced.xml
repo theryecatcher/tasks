@@ -14,6 +14,13 @@
     android:title="@string/attachment_directory" />
 
   <SwitchPreferenceCompat
+    android:defaultValue="false"
+    android:key="@string/p_trust_user_certs"
+    android:summary="@string/trust_user_certs_summary"
+    android:title="@string/trust_user_certs"
+    app:singleLineTitle="false" />
+
+  <SwitchPreferenceCompat
     android:defaultValue="true"
     android:icon="@drawable/ic_outline_event_24px"
     android:key="@string/p_end_at_deadline"

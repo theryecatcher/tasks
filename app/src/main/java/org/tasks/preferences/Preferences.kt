@@ -582,6 +582,9 @@ class Preferences @JvmOverloads constructor(
             setStringFromInteger(R.string.p_picker_mode_time, if (mode == DisplayMode.Input) 1 else 0)
         }
 
+    val trustUserCerts: Boolean
+        get() = getBoolean(R.string.p_trust_user_certs, false)
+
     companion object {
         private fun getSharedPreferencesName(context: Context): String =
                 context.packageName + "_preferences"
